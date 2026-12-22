@@ -6,7 +6,7 @@ import { pool } from './database/pool';
 const app = createApp();
 
 const server = app.listen(env.PORT, () => {
-  logger.info({ port: env.PORT, env: env.NODE_ENV }, 'Server started');
+  logger.info({ port: env.PORT, env: env.NODE_ENV, url: env.DATABASE_URL }, 'Server started');
 });
 
 async function shutdown(signal: string) {
