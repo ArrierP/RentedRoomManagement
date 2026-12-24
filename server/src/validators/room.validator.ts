@@ -9,6 +9,7 @@ export const createRoomSchema = z.object({
   maxOccupants: z.coerce.number().int().min(1, 'Số người tối đa phải >= 1').max(20),
   status: roomStatusEnum.optional().default('TRONG'),
   description: z.string().trim().max(500).optional().default(''),
+  tenantId: z.coerce.number().int().positive().nullable().optional(),
 });
 
 export const updateRoomSchema = createRoomSchema.partial();

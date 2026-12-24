@@ -2,15 +2,17 @@ import { useState, type FormEvent } from 'react';
 import { Icon, ModalActions, ModalShell } from '../components/ui';
 import { apiFetch, downloadInvoicePdf } from '../lib/api';
 import { formatDate, formatVnd, invoiceStatusLabel, roomStatusLabel } from '../lib/format';
-import type { Contract, Invoice, MeterRow, PrimaryTenant, Room, RoomStatus } from '../types';
+import type { Contract, Invoice, MeterRow, Occupant, PrimaryTenant, Room, RoomStatus } from '../types';
 
 export function RoomModal({
   initial,
+  tenants,
   close,
   onSaved,
   toast,
 }: {
   initial?: Room | null;
+  tenants: PrimaryTenant[];
   close: () => void;
   onSaved: () => void;
   toast: (msg: string) => void;
@@ -22,6 +24,7 @@ export function RoomModal({
     maxOccupants: String(initial?.max_occupants ?? '2'),
     status: (initial?.status ?? 'TRONG') as RoomStatus,
     description: initial?.description ?? '',
+    tenantId: initial?.tenant_id ? String(initial.tenant_id) : '',
   });
   const [error, setError] = useState('');
 
@@ -34,8 +37,9 @@ export function RoomModal({
         areaM2: Number(form.areaM2),
         basePrice: Number(form.basePrice),
         maxOccupants: Number(form.maxOccupants),
-        status: form.status,
+        status: form.tenantId ? 'DANG_THUE' : form.status,
         description: form.description.trim(),
+        tenantId: form.tenantId ? Number(form.tenantId) : null,
       };
       if (initial) {
         await apiFetch(`/rooms/${initial.id}`, {
@@ -81,17 +85,33 @@ export function RoomModal({
             />
           </label>
         </div>
-        <label>
-          Giá thuê mỗi tháng (VNĐ) *
-          <input
-            type="number"
-            value={form.basePrice}
-            onChange={(e) => setForm({ ...form, basePrice: e.target.value })}
-            placeholder="3200000"
-            min={0}
-            required
-          />
-        </label>
+        <div className="form-grid">
+          <label>
+            Giá thuê mỗi tháng (VNĐ) *
+            <input
+              type="number"
+              value={form.basePrice}
+              onChange={(e) => setForm({ ...form, basePrice: e.target.value })}
+              placeholder="3200000"
+              min={0}
+              required
+            />
+          </label>
+          <label>
+            Khách thuê (Người thuê chính)
+            <select
+              value={form.tenantId}
+              onChange={(e) => setForm({ ...form, tenantId: e.target.value })}
+            >
+              <option value="">— Chưa có khách thuê —</option>
+              {tenants.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.full_name} ({t.phone})
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <div className="form-grid">
           <label>
             Số người tối đa
@@ -183,19 +203,25 @@ export function RoomDetailModal({
 }
 
 export function TenantModal({
+  initial,
+  rooms,
   close,
   onSaved,
   toast,
 }: {
+  initial?: Occupant | null;
+  rooms: Room[];
   close: () => void;
   onSaved: () => void;
   toast: (msg: string) => void;
 }) {
+  const emptyRooms = rooms.filter((r) => r.status === 'TRONG');
   const [form, setForm] = useState({
-    fullName: '',
-    cccd: '',
-    phone: '',
-    hometown: '',
+    fullName: initial?.full_name ?? '',
+    cccd: initial?.cccd ?? '',
+    phone: initial?.phone ?? '',
+    hometown: initial?.hometown ?? '',
+    roomId: '',
     createAccount: true,
     password: '',
   });
@@ -205,26 +231,40 @@ export function TenantModal({
     e.preventDefault();
     setError('');
     try {
-      await apiFetch('/tenants', {
-        method: 'POST',
-        body: JSON.stringify({
-          fullName: form.fullName.trim(),
-          cccd: form.cccd.trim(),
-          phone: form.phone.trim(),
-          hometown: form.hometown.trim(),
-          createAccount: form.createAccount,
-          password: form.password || undefined,
-        }),
-      });
-      toast('Đã thêm khách thuê mới');
+      if (initial) {
+        await apiFetch(`/tenants/${initial.record_id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            fullName: form.fullName.trim(),
+            cccd: form.cccd.trim(),
+            phone: form.phone.trim(),
+            hometown: form.hometown.trim(),
+          }),
+        });
+        toast(`Đã cập nhật thông tin ${form.fullName}`);
+      } else {
+        await apiFetch('/tenants', {
+          method: 'POST',
+          body: JSON.stringify({
+            fullName: form.fullName.trim(),
+            cccd: form.cccd.trim(),
+            phone: form.phone.trim(),
+            hometown: form.hometown.trim(),
+            roomId: form.roomId ? Number(form.roomId) : null,
+            createAccount: form.createAccount,
+            password: form.password || undefined,
+          }),
+        });
+        toast('Đã thêm khách thuê mới');
+      }
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể thêm khách thuê');
+      setError(err instanceof Error ? err.message : 'Không thể lưu khách thuê');
     }
   };
 
   return (
-    <ModalShell title="Thêm khách thuê mới" close={close}>
+    <ModalShell title={initial ? `Sửa hồ sơ ${initial.full_name}` : 'Thêm khách thuê mới'} close={close}>
       <form onSubmit={submit} noValidate>
         {error && <div className="form-alert">{error}</div>}
         <label>
@@ -256,32 +296,54 @@ export function TenantModal({
             />
           </label>
         </div>
-        <label>
-          Quê quán
-          <input
-            value={form.hometown}
-            onChange={(e) => setForm({ ...form, hometown: e.target.value })}
-            placeholder="TP. Hồ Chí Minh"
-          />
-        </label>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            checked={form.createAccount}
-            onChange={(e) => setForm({ ...form, createAccount: e.target.checked })}
-          />
-          <span>Tạo tài khoản đăng nhập cho khách (SĐT làm tên đăng nhập)</span>
-        </label>
-        {form.createAccount && (
+        <div className={initial ? '' : 'form-grid'}>
           <label>
-            Mật khẩu mặc định (để trống = 123456)
+            Quê quán
             <input
-              type="password"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder="Tối thiểu 6 ký tự"
+              value={form.hometown}
+              onChange={(e) => setForm({ ...form, hometown: e.target.value })}
+              placeholder="TP. Hồ Chí Minh"
             />
           </label>
+          {!initial && (
+            <label>
+              Gán vào phòng trống (tùy chọn)
+              <select
+                value={form.roomId}
+                onChange={(e) => setForm({ ...form, roomId: e.target.value })}
+              >
+                <option value="">— Chưa gán phòng —</option>
+                {emptyRooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.room_code} ({formatVnd(r.base_price)})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {!initial && (
+          <>
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={form.createAccount}
+                onChange={(e) => setForm({ ...form, createAccount: e.target.checked })}
+              />
+              <span>Tạo tài khoản đăng nhập cho khách (SĐT làm tên đăng nhập)</span>
+            </label>
+            {form.createAccount && (
+              <label>
+                Mật khẩu mặc định (để trống = 123456)
+                <input
+                  type="password"
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder="Tối thiểu 6 ký tự"
+                />
+              </label>
+            )}
+          </>
         )}
         <ModalActions close={close} />
       </form>
@@ -290,11 +352,13 @@ export function TenantModal({
 }
 
 export function RoommateModal({
+  initial,
   contracts,
   close,
   onSaved,
   toast,
 }: {
+  initial?: Occupant | null;
   contracts: Contract[];
   close: () => void;
   onSaved: () => void;
@@ -302,11 +366,11 @@ export function RoommateModal({
 }) {
   const activeContracts = contracts.filter((c) => c.status !== 'DA_THANH_LY');
   const [form, setForm] = useState({
-    contractId: String(activeContracts[0]?.id ?? ''),
-    fullName: '',
-    cccd: '',
-    phone: '',
-    hometown: '',
+    contractId: String(initial?.contract_id ?? activeContracts[0]?.id ?? ''),
+    fullName: initial?.full_name ?? '',
+    cccd: initial?.cccd ?? '',
+    phone: initial?.phone ?? '',
+    hometown: initial?.hometown ?? '',
     relationship: 'Bạn ở ghép',
   });
   const [error, setError] = useState('');
@@ -315,42 +379,61 @@ export function RoommateModal({
     e.preventDefault();
     setError('');
     try {
-      await apiFetch('/tenants/roommates', {
-        method: 'POST',
-        body: JSON.stringify({
-          contractId: Number(form.contractId),
-          fullName: form.fullName.trim(),
-          cccd: form.cccd.trim(),
-          phone: form.phone.trim(),
-          hometown: form.hometown.trim(),
-          relationship: form.relationship.trim(),
-        }),
-      });
-      toast('Đã thêm người ở ghép');
+      if (initial) {
+        await apiFetch(`/tenants/roommates/${initial.record_id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            fullName: form.fullName.trim(),
+            cccd: form.cccd.trim(),
+            phone: form.phone.trim(),
+            hometown: form.hometown.trim(),
+            relationship: form.relationship.trim(),
+          }),
+        });
+        toast(`Đã cập nhật người ở ghép ${form.fullName}`);
+      } else {
+        await apiFetch('/tenants/roommates', {
+          method: 'POST',
+          body: JSON.stringify({
+            contractId: Number(form.contractId),
+            fullName: form.fullName.trim(),
+            cccd: form.cccd.trim(),
+            phone: form.phone.trim(),
+            hometown: form.hometown.trim(),
+            relationship: form.relationship.trim(),
+          }),
+        });
+        toast('Đã thêm người ở ghép');
+      }
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể thêm người ở ghép');
+      setError(err instanceof Error ? err.message : 'Không thể lưu người ở ghép');
     }
   };
 
   return (
-    <ModalShell title="Thêm người ở ghép (Kiểm tra R2)" close={close}>
+    <ModalShell
+      title={initial ? `Sửa người ở ghép ${initial.full_name}` : 'Thêm người ở ghép (Kiểm tra R2)'}
+      close={close}
+    >
       <form onSubmit={submit} noValidate>
         {error && <div className="form-alert">{error}</div>}
-        <label>
-          Phòng / Hợp đồng *
-          <select
-            value={form.contractId}
-            onChange={(e) => setForm({ ...form, contractId: e.target.value })}
-            required
-          >
-            {activeContracts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.room_code} — {c.tenant_name} ({c.current_occupants}/{c.max_occupants} người)
-              </option>
-            ))}
-          </select>
-        </label>
+        {!initial && (
+          <label>
+            Phòng / Hợp đồng *
+            <select
+              value={form.contractId}
+              onChange={(e) => setForm({ ...form, contractId: e.target.value })}
+              required
+            >
+              {activeContracts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.room_code} — {c.tenant_name} ({c.current_occupants}/{c.max_occupants} người)
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Họ và tên *
           <input
@@ -945,8 +1028,10 @@ export function InvoiceDetailModal({
     <ModalShell title={`Phiếu thu ${invoice.invoice_code}`} close={close}>
       <div className="receipt-head">
         <div>
-          <span>PHÒNG</span>
-          <strong>{invoice.room_code}</strong>
+          <span>PHÒNG · KHÁCH THUÊ</span>
+          <strong>
+            {invoice.room_code} — {invoice.tenant_name}
+          </strong>
         </div>
         <div>
           <span>KỲ THANH TOÁN</span>
@@ -1028,7 +1113,7 @@ export function PayInvoiceModal({
         {error && <div className="form-alert">{error}</div>}
         <div className="detail-summary">
           <span>
-            Phòng <strong>{invoice.room_code}</strong>
+            Phòng <strong>{invoice.room_code}</strong> ({invoice.tenant_name})
           </span>
           <span>
             Tổng tiền <strong>{formatVnd(invoice.total_amount)}</strong>

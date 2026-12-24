@@ -21,6 +21,7 @@ export interface Room {
   status: RoomStatus;
   description: string;
   active_contract_id: number | null;
+  tenant_id: number | null;
   tenant_name: string | null;
   current_occupants: number;
 }

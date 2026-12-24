@@ -9,6 +9,7 @@ export interface RoomListRow {
   status: string;
   description: string;
   active_contract_id: number | null;
+  tenant_id: number | null;
   tenant_name: string | null;
   current_occupants: number;
 }
@@ -31,6 +32,7 @@ export async function listRooms(filters: { status?: string; q?: string }): Promi
   const res = await query<RoomListRow>(
     `SELECT r.id, r.room_code, r.area_m2, r.base_price, r.max_occupants, r.status, r.description,
             c.id AS active_contract_id,
+            c.tenant_id,
             u.full_name AS tenant_name,
             CASE WHEN c.id IS NULL THEN 0 ELSE (1 + COALESCE(rm.cnt, 0))::int END AS current_occupants
      FROM rooms r
@@ -50,6 +52,7 @@ export async function getRoomById(id: number) {
   const res = await query<RoomListRow>(
     `SELECT r.id, r.room_code, r.area_m2, r.base_price, r.max_occupants, r.status, r.description,
             c.id AS active_contract_id,
+            c.tenant_id,
             u.full_name AS tenant_name,
             CASE WHEN c.id IS NULL THEN 0 ELSE (1 + COALESCE(rm.cnt, 0))::int END AS current_occupants
      FROM rooms r

@@ -46,6 +46,24 @@ export async function addRoommate(req: Request, res: Response, next: NextFunctio
   }
 }
 
+export async function remove(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    await tenantService.removeTenant(Number(req.params.id));
+    res.json({ success: true, message: 'Đã xóa khách thuê' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateRoommate(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const data = await tenantService.updateRoommate(Number(req.params.id), req.body);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function removeRoommate(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     await tenantService.removeRoommate(Number(req.params.id));

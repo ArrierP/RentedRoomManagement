@@ -56,8 +56,8 @@ type NavLabel = (typeof navItems)[number][0];
 type ModalState =
   | { kind: 'room'; room?: Room }
   | { kind: 'roomView'; room: Room }
-  | { kind: 'tenant' }
-  | { kind: 'roommate' }
+  | { kind: 'tenant'; initial?: Occupant }
+  | { kind: 'roommate'; initial?: Occupant }
   | { kind: 'contract' }
   | { kind: 'renew'; contract: Contract }
   | { kind: 'liquidate'; contract: Contract }
@@ -187,6 +187,32 @@ export function LandlordDashboard({
       setModal({ kind: 'invoiceView', invoice: detail });
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Không thể tải chi tiết hóa đơn');
+    }
+  };
+
+  const handleDeleteRoom = async (room: Room) => {
+    if (!window.confirm(`Bạn có chắc muốn xóa phòng ${room.room_code}?`)) return;
+    try {
+      await apiFetch(`/rooms/${room.id}`, { method: 'DELETE' });
+      toast(`Đã xóa phòng ${room.room_code}`);
+      void refreshAll();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Không thể xóa phòng');
+    }
+  };
+
+  const handleDeleteOccupant = async (o: Occupant) => {
+    if (!window.confirm(`Bạn có chắc muốn xóa ${o.full_name}?`)) return;
+    try {
+      const endpoint =
+        o.kind === 'ROOMMATE'
+          ? `/tenants/roommates/${o.record_id}`
+          : `/tenants/${o.record_id}`;
+      await apiFetch(endpoint, { method: 'DELETE' });
+      toast(`Đã xóa ${o.full_name}`);
+      void refreshAll();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Không thể xóa');
     }
   };
 
@@ -403,6 +429,13 @@ export function LandlordDashboard({
                     <button title="Sửa phòng" onClick={() => setModal({ kind: 'room', room: r })}>
                       <Icon name="edit" size={17} />
                     </button>
+                    <button
+                      className="text-danger"
+                      title="Xóa phòng"
+                      onClick={() => void handleDeleteRoom(r)}
+                    >
+                      Xóa
+                    </button>
                   </>
                 )}
               />
@@ -459,6 +492,29 @@ export function LandlordDashboard({
                   o.hometown || '—',
                   o.room_code ?? 'Chưa thuê',
                 ]}
+                actions={(o) => (
+                  <>
+                    <button
+                      title="Sửa thông tin"
+                      onClick={() =>
+                        setModal(
+                          o.kind === 'ROOMMATE'
+                            ? { kind: 'roommate', initial: o }
+                            : { kind: 'tenant', initial: o }
+                        )
+                      }
+                    >
+                      <Icon name="edit" size={17} />
+                    </button>
+                    <button
+                      className="text-danger"
+                      title="Xóa"
+                      onClick={() => void handleDeleteOccupant(o)}
+                    >
+                      Xóa
+                    </button>
+                  </>
+                )}
               />
             </Panel>
           </div>
@@ -735,6 +791,7 @@ export function LandlordDashboard({
       {modal?.kind === 'room' && (
         <RoomModal
           initial={modal.room}
+          tenants={primaryTenants}
           close={() => setModal(null)}
           onSaved={() => {
             setModal(null);
@@ -752,6 +809,8 @@ export function LandlordDashboard({
       )}
       {modal?.kind === 'tenant' && (
         <TenantModal
+          initial={modal.initial}
+          rooms={rooms}
           close={() => setModal(null)}
           onSaved={() => {
             setModal(null);
@@ -762,6 +821,7 @@ export function LandlordDashboard({
       )}
       {modal?.kind === 'roommate' && (
         <RoommateModal
+          initial={modal.initial}
           contracts={contracts}
           close={() => setModal(null)}
           onSaved={() => {

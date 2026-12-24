@@ -214,6 +214,43 @@ export async function addRoommateWithLock(
   return { roommate: inserted.rows[0] };
 }
 
+export async function updateRoommate(
+  id: number,
+  data: Partial<{
+    fullName: string;
+    cccd: string;
+    phone: string;
+    hometown: string;
+    relationship: string;
+  }>
+) {
+  const fields: string[] = [];
+  const params: unknown[] = [];
+  const map: Record<string, unknown> = {
+    full_name: data.fullName,
+    cccd: data.cccd,
+    phone: data.phone,
+    hometown: data.hometown,
+    relationship: data.relationship,
+  };
+  for (const [col, val] of Object.entries(map)) {
+    if (val !== undefined) {
+      params.push(val);
+      fields.push(`${col} = $${params.length}`);
+    }
+  }
+  if (fields.length === 0) {
+    const existing = await query(`SELECT * FROM roommates WHERE id = $1`, [id]);
+    return existing.rows[0] ?? null;
+  }
+  params.push(id);
+  const res = await query(
+    `UPDATE roommates SET ${fields.join(', ')} WHERE id = $${params.length} RETURNING *`,
+    params
+  );
+  return res.rows[0] ?? null;
+}
+
 export async function deleteRoommate(id: number): Promise<boolean> {
   const res = await query(`DELETE FROM roommates WHERE id = $1`, [id]);
   return (res.rowCount ?? 0) > 0;
